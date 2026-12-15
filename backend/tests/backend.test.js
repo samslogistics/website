@@ -729,3 +729,47 @@ test('listParams: page size, offset and safe search text', async () => {
   assert.equal(listParams({ query: { q: 'x'.repeat(200) } }).like.length, 62);
   assert.equal(listParams({ query: { q: '   ' } }).like, null);
 });
+
+// ---- booking price estimate (boxes + shipping) ----
+test('estimate: box price + shipping, per destination', async () => {
+  const p = await import('../../frontend/scripts/pricing.js');
+  // Box #38 to Ghana: box £17 + shipping £150
+  const one = p.estimate('Ghana', [{ id: 'box-38', qty: 1 }]);
+  assert.deepEqual([one.ok, one.boxTotal, one.shippingTotal, one.total], [true, 17, 150, 167]);
+  // mixed basket: 2 x Box #38 + 1 barrel = (34+300) + (55+120)
+  const mix = p.estimate('Ghana', [{ id: 'box-38', qty: 2 }, { id: 'barrel', qty: 1 }, { id: 'box-24', qty: 0 }]);
+  assert.deepEqual([mix.boxTotal, mix.shippingTotal, mix.total], [89, 420, 509]);
+  assert.match(p.estimateText('Ghana', mix), /£509 in total/);
+  // bad input is rejected, never guessed
+  for (const items of [[{ id: 'nope', qty: 1 }], [{ id: 'box-38', qty: -1 }], [{ id: 'box-38', qty: 1.5 }],
+    [{ id: 'box-38', qty: 999 }], [{ id: 'box-38', qty: 1 }, { id: 'box-38', qty: 1 }], 'x']) {
+    assert.equal(p.estimate('Ghana', items).ok, false, JSON.stringify(items));
+  }
+  assert.equal(p.estimate('Jamaica', [{ id: 'box-38', qty: 1 }]).ok, false); // no Jamaica prices yet: quote by hand
+  assert.equal(p.priceable('sea_freight', 'Ghana'), true);
+  assert.equal(p.priceable('air_freight', 'Ghana'), false);
+  assert.equal(p.priceable('sea_freight', 'Jamaica'), false);
+});
+
+test('POST /api/booking rejects a tampered box list before touching the database', async () => {
+  const base = { ...validBooking(), service: 'sea_freight', destination: 'Ghana' };
+  for (const items of [[{ id: 'box-38', qty: 0.5 }], [{ id: 'free-box', qty: 1 }], [{ id: 'box-38', qty: 500 }]]) {
+    const res = await postBooking({ ...base, items });
+    assert.equal(res.statusCode, 400, JSON.stringify(items));
+  }
+});
+
+test('the price list on the page matches pricing.js, and the form has the box picker', async () => {
+  const fs = await import('node:fs');
+  const p = await import('../../frontend/scripts/pricing.js');
+  const html = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  for (const it of p.PRICE_ITEMS) {
+    const row = new RegExp(`${it.name.replace('#', '#')}<span[^>]*>[^<]*</span></th>\\s*<td[^>]*>£(\\d+)</td>\\s*<td[^>]*>£(\\d+)</td>`).exec(html);
+    assert.ok(row, `${it.name} is missing from the price table in index.html`);
+    assert.equal(Number(row[1]), it.box, `${it.name} box price differs`);
+    assert.equal(Number(row[2]), p.SHIPPING.Ghana[it.id], `${it.name} shipping price differs`);
+  }
+  for (const id of ['booking-items', 'booking-items-list', 'booking-items-total', 'booking-items-quote']) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+});

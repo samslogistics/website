@@ -385,10 +385,109 @@ document.addEventListener('DOMContentLoaded', () => {
             bookingStatus.textContent = message;
         };
 
+        // --- Boxes & barrels with live price estimate (prices live in pricing.js, shared with the server) ---
+        const itemsSet = document.getElementById('booking-items');
+        const itemsList = document.getElementById('booking-items-list');
+        const itemsTotal = document.getElementById('booking-items-total');
+        const itemsQuote = document.getElementById('booking-items-quote');
+        const serviceSel = document.getElementById('booking-service');
+        const destSel = document.getElementById('booking-destination');
+        const qtys = {}; // item id -> quantity
+        let pricing = null;
+        const pounds = (n) => '£' + n.toLocaleString('en-GB');
+
+        const currentItems = () => Object.keys(qtys).filter((id) => qtys[id] > 0).map((id) => ({ id, qty: qtys[id] }));
+
+        const renderTotal = () => {
+            if (!pricing || !itemsTotal) return;
+            const est = pricing.estimate(destSel.value, currentItems());
+            if (!est.ok || !est.lines.length) { itemsTotal.classList.add('hidden'); itemsTotal.textContent = ''; return; }
+            itemsTotal.classList.remove('hidden');
+            itemsTotal.innerHTML = '';
+            const strong = document.createElement('strong');
+            strong.textContent = 'Estimated total: ' + pounds(est.total);
+            itemsTotal.append(strong, ` (boxes ${pounds(est.boxTotal)} + shipping to ${destSel.value} ${pounds(est.shippingTotal)})`);
+        };
+
+        const buildItems = () => {
+            itemsList.innerHTML = '';
+            pricing.PRICE_ITEMS.forEach((p) => {
+                const ship = pricing.SHIPPING[destSel.value]?.[p.id];
+                if (ship == null) return;
+                qtys[p.id] = qtys[p.id] || 0;
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 py-3';
+                const info = document.createElement('div');
+                info.className = 'min-w-0';
+                const nm = document.createElement('div');
+                nm.className = 'font-bold text-sams-blue';
+                nm.textContent = p.name;
+                const meta = document.createElement('div');
+                meta.className = 'text-xs text-gray-500';
+                meta.textContent = `${p.size} · box ${pounds(p.box)} + shipping ${pounds(ship)}`;
+                info.append(nm, meta);
+
+                const ctl = document.createElement('div');
+                ctl.className = 'flex shrink-0 items-center gap-1';
+                const mk = (label, aria) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = label;
+                    b.setAttribute('aria-label', `${aria} ${p.name}`);
+                    b.className = 'flex h-11 w-11 items-center justify-center rounded-xl border-2 border-gray-200 bg-white text-lg font-bold text-sams-blue hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-sams-blue/30';
+                    return b;
+                };
+                const minus = mk('−', 'Fewer');
+                const plus = mk('+', 'More');
+                const out = document.createElement('span');
+                out.className = 'w-8 text-center font-bold tabular-nums';
+                out.setAttribute('data-qty', p.id);
+                out.textContent = String(qtys[p.id]);
+                const set = (n) => {
+                    qtys[p.id] = Math.max(0, Math.min(pricing.MAX_QTY_PER_ITEM, n));
+                    out.textContent = String(qtys[p.id]);
+                    renderTotal();
+                };
+                minus.addEventListener('click', () => set(qtys[p.id] - 1));
+                plus.addEventListener('click', () => set(qtys[p.id] + 1));
+                ctl.append(minus, out, plus);
+                row.append(info, ctl);
+                itemsList.append(row);
+            });
+        };
+
+        let lastDest = '';
+        const refreshItems = async () => {
+            if (!itemsSet) return;
+            const service = serviceSel.value;
+            const dest = destSel.value;
+            const abroad = (dest === 'Ghana' || dest === 'Jamaica') && ['sea_freight', 'doorstep', 'store_pickup'].includes(service);
+            itemsSet.classList.add('hidden');
+            itemsQuote.classList.add('hidden');
+            if (!abroad) return;
+            try {
+                pricing = pricing || await import('./pricing.js');
+            } catch (err) { return; } // no estimate if the file can't load; the form still works
+            if (pricing.priceable(service, dest)) {
+                if (dest !== lastDest) { Object.keys(qtys).forEach((k) => delete qtys[k]); lastDest = dest; }
+                buildItems();
+                renderTotal();
+                itemsSet.classList.remove('hidden');
+            } else {
+                itemsQuote.classList.remove('hidden');
+            }
+        };
+        serviceSel.addEventListener('change', refreshItems);
+        destSel.addEventListener('change', refreshItems);
+
         // "Clear form" button: the browser empties the fields, we also clear the message under the form.
         bookingForm.addEventListener('reset', () => {
             bookingStatus.className = 'mt-3 hidden text-center text-sm font-semibold';
             bookingStatus.textContent = '';
+            Object.keys(qtys).forEach((k) => delete qtys[k]);
+            lastDest = '';
+            if (itemsSet) { itemsSet.classList.add('hidden'); itemsQuote.classList.add('hidden'); itemsList.innerHTML = ''; }
+            if (itemsTotal) { itemsTotal.classList.add('hidden'); itemsTotal.textContent = ''; }
         });
 
         bookingForm.addEventListener('submit', async (e) => {
@@ -412,6 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 website: value('booking-website'),
                 consent: document.getElementById('booking-consent').checked,
             };
+            if (itemsSet && !itemsSet.classList.contains('hidden')) payload.items = currentItems();
 
             bookingSubmit.disabled = true;
             setBookingStatus('Sending your request...', 'info');
@@ -428,7 +528,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
                 bookingForm.reset();
-                setBookingStatus(`Thank you! Your request reference is ${data.reference}. We will contact you shortly to confirm.`, 'success');
+                const est = data.total ? ` Your estimated total is £${data.total} (boxes £${data.boxTotal} + shipping £${data.shippingTotal}); we will confirm the final price.` : '';
+                setBookingStatus(`Thank you! Your request reference is ${data.reference}.${est} We will contact you shortly to confirm.`, 'success');
             } catch (error) {
                 setBookingStatus('Network error. Please check your connection and try again.', 'error');
             } finally {

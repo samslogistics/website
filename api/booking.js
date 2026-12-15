@@ -8,6 +8,7 @@ import {
   EMAIL_RE, PHONE_RE, validBookingDate,
 } from '../backend/lib/http.js';
 import { alertBooking } from '../backend/lib/notify.js';
+import { priceable, estimate, estimateText } from '../frontend/scripts/pricing.js';
 import { emailBookingReceived } from '../backend/lib/customerMail.js';
 
 const MAX_PER_HOUR = 5; // per visitor (salted IP hash)
@@ -27,7 +28,7 @@ export default async function handler(req, res) {
   const email = clean(b.email, 160);
   const pickup = clean(b.pickupAddress, 300);
   const delivery = clean(b.deliveryAddress, 300);
-  const description = clean(b.description, 1000);
+  let description = clean(b.description, 1000);
   const preferredDate = clean(b.preferredDate, 10);
 
   if (!SERVICES[service]) return json(res, 400, { error: 'Please choose a service.' });
@@ -39,6 +40,18 @@ export default async function handler(req, res) {
   if (!delivery) return json(res, 400, { error: 'Please enter the delivery address.' });
   if (preferredDate && !validBookingDate(preferredDate)) return json(res, 400, { error: 'Please choose a valid date.' });
   if (b.consent !== true) return json(res, 400, { error: 'Please accept the privacy policy to continue.' });
+
+  // Boxes / barrels the customer picked. The price is ALWAYS recalculated here, never trusted from the browser.
+  let est = null;
+  if (priceable(service, destination) && Array.isArray(b.items) && b.items.length) {
+    est = estimate(destination, b.items);
+    if (!est.ok) return json(res, 400, { error: 'Please check the boxes and quantities you chose.' });
+    if (est.lines.length) {
+      description = [description, estimateText(destination, est)].filter(Boolean).join('\n\n');
+    } else {
+      est = null;
+    }
+  }
 
   try {
     const sql = db();
@@ -70,7 +83,7 @@ export default async function handler(req, res) {
           alertBooking({ reference, service, destination, name, phone, email, pickup, delivery, preferredDate, description }),
           emailBookingReceived({ reference, service, destination, name, email }),
         ]);
-        return json(res, 201, { reference });
+        return json(res, 201, est ? { reference, total: est.total, boxTotal: est.boxTotal, shippingTotal: est.shippingTotal } : { reference });
       } catch (err) {
         if (err?.code !== '23505') throw err; // retry only on duplicate reference
       }
