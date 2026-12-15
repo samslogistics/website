@@ -31,6 +31,31 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // --- Phone numbers: country-code dropdown + number as typed -> "+447903018691" ---
+    // Returns '' when the box is empty, null when the number cannot be right.
+    // A number typed with + or 00 keeps its own country code; otherwise the leading 0 is dropped and the
+    // dropdown's code is put in front (07903 018691 with UK -> +447903018691).
+    function phoneFrom(cc, raw) {
+        const s = String(raw || '').trim().replace(/[\s().\-]/g, '');
+        if (!s) return '';
+        if (!/^\+?\d+$/.test(s)) return null;
+        let digits;
+        if (s.startsWith('+')) digits = s.slice(1);
+        else if (s.startsWith('00')) digits = s.slice(2);
+        else {
+            const code = String(cc || '').replace(/\D/g, '');
+            if (!code) return null; // "Other" needs the number typed with + and its country code
+            let n = s.startsWith('0') ? s.slice(1) : s;
+            if (n.startsWith(code) && n.length - code.length >= 7 && n.length > 10) n = n.slice(code.length);
+            else if (code === '1876' && /^876\d{7}$/.test(n)) n = n.slice(3);
+            digits = code + n;
+        }
+        if (digits.startsWith('440')) digits = '44' + digits.slice(3); // +44 (0)7... typed with the trunk zero
+        return digits.length >= 8 && digits.length <= 15 ? '+' + digits : null;
+    }
+    const PHONE_HELP = 'Please check your phone number. Choose your country code and type the number, or start it with + and the country code.';
+    const phoneOf = (id) => phoneFrom(document.getElementById(id + '-cc')?.value, document.getElementById(id).value);
+
     // --- Contact form (our own backend: POST /api/contact) ---
     const contactForm = document.getElementById('contact-form');
     const contactFormStatus = document.getElementById('contact-form-status');
@@ -53,11 +78,14 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             if (!contactForm.reportValidity()) return;
 
+            const contactPhone = phoneOf('contact-phone');
+            if (contactPhone === null) { setContactStatus(PHONE_HELP, 'error'); return; }
+
             const value = (id) => document.getElementById(id).value;
             const payload = {
                 name: `${value('contact-first-name').trim()} ${value('contact-last-name').trim()}`.trim(),
                 email: value('contact-email'),
-                phone: value('contact-phone'),
+                phone: contactPhone,
                 service: value('contact-service'),
                 message: value('contact-message'),
                 website: value('contact-website'),
@@ -272,12 +300,15 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             if (!bookingForm.reportValidity()) return;
 
+            const bookingPhone = phoneOf('booking-phone');
+            if (!bookingPhone) { setBookingStatus(PHONE_HELP, 'error'); return; }
+
             const value = (id) => document.getElementById(id).value;
             const payload = {
                 service: value('booking-service'),
                 destination: value('booking-destination'),
                 name: value('booking-name'),
-                phone: value('booking-phone'),
+                phone: bookingPhone,
                 email: value('booking-email'),
                 pickupAddress: value('booking-pickup'),
                 deliveryAddress: value('booking-delivery'),
@@ -457,10 +488,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (!supplyForm.reportValidity()) return;
 
+            const supplyPhone = phoneOf('supply-phone');
+            if (!supplyPhone) { setSupplyStatus(PHONE_HELP, 'error'); return; }
+
             const value = (id) => document.getElementById(id).value;
             const payload = {
                 name: value('supply-name'),
-                phone: value('supply-phone'),
+                phone: supplyPhone,
                 email: value('supply-email'),
                 fulfilment: fulfilment(),
                 address: value('supply-address'),

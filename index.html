@@ -444,7 +444,20 @@
                     </div>
                     <div>
                         <label for="booking-phone" class="block text-sm font-semibold text-sams-blue mb-1.5">Phone / WhatsApp</label>
-                        <input type="tel" id="booking-phone" name="phone" autocomplete="tel" required maxlength="40" placeholder="Phone Number" class="block w-full min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                        <div class="flex gap-2">
+                            <select id="booking-phone-cc" aria-label="Country code" class="block min-h-[48px] w-[8.5rem] shrink-0 rounded-xl border-2 border-gray-200 bg-gray-50 px-2 text-sm text-gray-900 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                                <option value="+44">UK +44</option>
+                                <option value="+233">Ghana +233</option>
+                                <option value="+1876">Jamaica +1 876</option>
+                                <option value="+353">Ireland +353</option>
+                                <option value="+234">Nigeria +234</option>
+                                <option value="+1">USA/Canada +1</option>
+                                <option value="+49">Germany +49</option>
+                                <option value="">Other (type +code)</option>
+                            </select>
+                            <input type="tel" id="booking-phone" name="phone" autocomplete="tel" required maxlength="40" placeholder="e.g. 07123 456789" class="block w-full min-w-0 min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500">We may send your tracking number and updates on WhatsApp.</p>
                     </div>
                     <div class="sm:col-span-2">
                         <label for="booking-email" class="block text-sm font-semibold text-sams-blue mb-1.5">Email <span class="font-normal text-gray-500">(optional, we will send your confirmation and tracking updates here)</span></label>
@@ -623,7 +636,20 @@
                         </div>
                         <div>
                             <label for="supply-phone" class="block text-sm font-semibold text-sams-blue mb-1.5">Phone / WhatsApp</label>
-                            <input type="tel" id="supply-phone" name="phone" autocomplete="tel" required maxlength="40" placeholder="Phone Number" class="block w-full min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                            <div class="flex gap-2">
+                                <select id="supply-phone-cc" aria-label="Country code" class="block min-h-[48px] w-[8.5rem] shrink-0 rounded-xl border-2 border-gray-200 bg-gray-50 px-2 text-sm text-gray-900 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                                    <option value="+44">UK +44</option>
+                                    <option value="+233">Ghana +233</option>
+                                    <option value="+1876">Jamaica +1 876</option>
+                                    <option value="+353">Ireland +353</option>
+                                    <option value="+234">Nigeria +234</option>
+                                    <option value="+1">USA/Canada +1</option>
+                                    <option value="+49">Germany +49</option>
+                                    <option value="">Other (type +code)</option>
+                                </select>
+                                <input type="tel" id="supply-phone" name="phone" autocomplete="tel" required maxlength="40" placeholder="e.g. 07123 456789" class="block w-full min-w-0 min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">We may send your tracking number and updates on WhatsApp.</p>
                         </div>
                         <div class="sm:col-span-2">
                             <label for="supply-email" class="block text-sm font-semibold text-sams-blue mb-1.5">Email <span class="font-normal text-gray-500">(optional, we will send your confirmation and tracking updates here)</span></label>
@@ -755,7 +781,19 @@
                             </div>
                             <div>
                                 <label for="contact-phone" class="block text-sm font-semibold text-sams-blue mb-1.5">Phone Number</label>
-                                <input type="tel" id="contact-phone" name="phone" autocomplete="tel" placeholder="Phone Number" class="block w-full min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                                <div class="flex flex-col gap-2">
+                                    <select id="contact-phone-cc" aria-label="Country code" class="block min-h-[48px] w-full rounded-xl border-2 border-gray-200 bg-gray-50 px-2 text-sm text-gray-900 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                                        <option value="+44">UK +44</option>
+                                        <option value="+233">Ghana +233</option>
+                                        <option value="+1876">Jamaica +1 876</option>
+                                        <option value="+353">Ireland +353</option>
+                                        <option value="+234">Nigeria +234</option>
+                                        <option value="+1">USA/Canada +1</option>
+                                        <option value="+49">Germany +49</option>
+                                        <option value="">Other (type +code)</option>
+                                    </select>
+                                    <input type="tel" id="contact-phone" name="phone" autocomplete="tel" placeholder="e.g. 07123 456789" class="block w-full min-w-0 min-h-[48px] rounded-xl border-2 border-gray-200 bg-gray-50 px-4 text-gray-900 placeholder-gray-400 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20">
+                                </div>
                             </div>
                             <div class="sm:col-span-2">
                                 <label for="contact-service" class="block text-sm font-semibold text-sams-blue mb-1.5">Service Needed</label>
