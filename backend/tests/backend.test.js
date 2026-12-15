@@ -683,6 +683,22 @@ test('site forms: country code + typed number become one international number', 
   for (const [, , want] of cases.filter((c) => c[2])) assert.ok(PHONE_RE.test(want), want);
 });
 
+test('country-code picker: every flag the script uses exists in the sprite, every form has a picker', async () => {
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const script = read('../../frontend/scripts/global_script.js');
+  const sprite = read('../../assets/images/flags.svg');
+  const html = read('../../index.html');
+  const flags = [...script.matchAll(/flag: '(\w+)'/g)].map((m) => m[1]).filter(Boolean);
+  assert.ok(flags.length >= 7, 'flags found in script');
+  for (const f of flags) assert.ok(sprite.includes(`id="${f}"`), `flag ${f} missing from flags.svg`);
+  for (const id of ['booking-phone', 'supply-phone', 'contact-phone']) {
+    assert.ok(html.includes(`data-cc-picker data-id="${id}-cc"`), `${id} picker`);
+    assert.ok(html.includes(`id="${id}"`), `${id} input`);
+  }
+  assert.ok(!/<select id="[a-z-]+-phone-cc"/.test(html), 'old selects are gone');
+});
+
 // ---- shared header/footer of the legal pages ----
 test('legal pages are in sync with the shared header and footer', async () => {
   const fs = await import('node:fs');

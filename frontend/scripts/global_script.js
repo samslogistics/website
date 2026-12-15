@@ -56,6 +56,101 @@ document.addEventListener('DOMContentLoaded', () => {
     const PHONE_HELP = 'Please check your phone number. Choose your country code and type the number, or start it with + and the country code.';
     const phoneOf = (id) => phoneFrom(document.getElementById(id + '-cc')?.value, document.getElementById(id).value);
 
+    // --- Country-code picker ---
+    // A custom list instead of a <select> so each country can show its flag. The flags are images
+    // (assets/images/flags.svg) because Windows does not draw flag emoji. The chosen code lives in a hidden
+    // input with the same id the old <select> had, so phoneOf() and the forms did not have to change.
+    const COUNTRIES = [
+        { value: '+44', name: 'UK', show: '+44', flag: 'gb', example: '07123 456789' },
+        { value: '+233', name: 'Ghana', show: '+233', flag: 'gh', example: '024 123 4567' },
+        { value: '+1876', name: 'Jamaica', show: '+1 876', flag: 'jm', example: '876 555 0123' },
+        { value: '+353', name: 'Ireland', show: '+353', flag: 'ie', example: '085 123 4567' },
+        { value: '+234', name: 'Nigeria', show: '+234', flag: 'ng', example: '0802 123 4567' },
+        { value: '+1', name: 'USA', show: '+1', flag: 'us', example: '(212) 555 0123' },
+        { value: '+49', name: 'Germany', show: '+49', flag: 'de', example: '0151 2345678' },
+        { value: '', name: 'Other', show: 'type +code', flag: '', example: '+49 151 2345678' },
+    ];
+    const flagHtml = (flag) => flag
+        ? `<svg viewBox="0 0 60 40" class="h-4 w-6 shrink-0 rounded-[3px] ring-1 ring-black/15" aria-hidden="true"><use href="assets/images/flags.svg#${flag}"></use></svg>`
+        : '<i class="fa-solid fa-globe w-6 shrink-0 text-center text-gray-500" aria-hidden="true"></i>';
+
+    function initCountryPicker(host) {
+        const id = host.dataset.id;
+        const wide = host.hasAttribute('data-wide');
+        host.className = 'relative shrink-0' + (wide ? ' w-full' : '');
+        host.innerHTML = `
+            <input type="hidden" id="${id}" value="${COUNTRIES[0].value}">
+            <button type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Country code"
+                class="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border-2 border-gray-200 bg-gray-50 px-3 text-sm text-gray-900 focus:border-sams-blue focus:outline-none focus:ring-2 focus:ring-sams-blue/20 ${wide ? 'w-full' : 'w-[7.75rem]'}">
+                <span class="flex items-center gap-2" data-cc-current></span>
+                <svg viewBox="0 0 10 6" class="h-2 w-2.5 shrink-0 text-gray-500" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul role="listbox" tabindex="-1" aria-label="Country code"
+                class="absolute left-0 top-full z-30 mt-1 hidden max-h-80 w-60 overflow-auto rounded-xl border border-gray-200 bg-white py-1 text-left shadow-lg"></ul>`;
+        const input = host.querySelector('input');
+        const button = host.querySelector('button');
+        const current = host.querySelector('[data-cc-current]');
+        const list = host.querySelector('ul');
+        let index = 0;
+
+        COUNTRIES.forEach((c, i) => {
+            const li = document.createElement('li');
+            li.setAttribute('role', 'option');
+            li.tabIndex = -1;
+            li.dataset.index = String(i);
+            li.className = 'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm text-gray-900 hover:bg-sams-sky focus:bg-sams-sky focus:outline-none aria-selected:font-bold';
+            li.innerHTML = `${flagHtml(c.flag)}<span>${c.name}</span><span class="ml-auto text-gray-500">${c.show}</span>`;
+            list.appendChild(li);
+        });
+        const options = [...list.children];
+
+        function select(i) {
+            index = i;
+            const c = COUNTRIES[i];
+            input.value = c.value;
+            current.innerHTML = `${flagHtml(c.flag)}<span>${c.value ? c.show : 'Other'}</span>`;
+            options.forEach((o, n) => o.setAttribute('aria-selected', String(n === i)));
+            const phone = document.getElementById(id.replace(/-cc$/, ''));
+            if (phone) phone.placeholder = 'e.g. ' + c.example;
+        }
+        const isOpen = () => !list.classList.contains('hidden');
+        function open() {
+            list.classList.remove('hidden');
+            button.setAttribute('aria-expanded', 'true');
+            options[index].focus();
+        }
+        function close(focusButton) {
+            list.classList.add('hidden');
+            button.setAttribute('aria-expanded', 'false');
+            if (focusButton) button.focus();
+        }
+
+        select(0);
+        button.addEventListener('click', () => (isOpen() ? close(false) : open()));
+        button.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+        });
+        list.addEventListener('click', (e) => {
+            const li = e.target.closest('li');
+            if (!li) return;
+            select(Number(li.dataset.index));
+            close(true);
+        });
+        list.addEventListener('keydown', (e) => {
+            const at = options.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); options[Math.min(at + 1, options.length - 1)].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); options[Math.max(at - 1, 0)].focus(); }
+            else if (e.key === 'Home') { e.preventDefault(); options[0].focus(); }
+            else if (e.key === 'End') { e.preventDefault(); options[options.length - 1].focus(); }
+            else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (at >= 0) { select(at); close(true); } }
+            else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+            else if (e.key === 'Tab') close(false);
+        });
+        document.addEventListener('click', (e) => { if (isOpen() && !host.contains(e.target)) close(false); });
+        host.closest('form')?.addEventListener('reset', () => setTimeout(() => { select(0); close(false); }, 0));
+    }
+    document.querySelectorAll('[data-cc-picker]').forEach(initCountryPicker);
+
     // --- Contact form (our own backend: POST /api/contact) ---
     const contactForm = document.getElementById('contact-form');
     const contactFormStatus = document.getElementById('contact-form-status');
