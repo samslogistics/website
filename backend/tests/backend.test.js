@@ -556,6 +556,98 @@ test('customer email: texts are right and customer input never reaches subject o
   assert.match(bare.text, /Hello there,/);
 });
 
+// ---- payment requests (PayPal link by email / WhatsApp) ----
+test('PayPal links: only real PayPal addresses, PayPal.me link built from name + amount', async () => {
+  const { validPaypalLink, validPaypalMe, paypalMeLink } = await import('../lib/http.js');
+  assert.equal(validPaypalLink('https://www.paypal.com/ncp/payment/ABC123'), 'https://www.paypal.com/ncp/payment/ABC123');
+  assert.equal(validPaypalLink('https://paypal.me/SamsLine/37.50GBP'), 'https://paypal.me/SamsLine/37.50GBP');
+  for (const bad of [
+    'http://paypal.me/x', 'https://paypal.com.evil.com/pay', 'https://evil.com/paypal.com', 'https://user:pw@paypal.me/abc',
+    'javascript:alert(1)', 'paypal.me/abc', '', null, undefined, 42, 'https://www.paypal.com/' + 'a'.repeat(300),
+  ]) assert.equal(validPaypalLink(bad), null, String(bad));
+  assert.equal(validPaypalMe('SamsLine'), 'SamsLine');
+  assert.equal(validPaypalMe('https://www.paypal.me/SamsLine/'), 'SamsLine');
+  for (const bad of ['', 'ab', 'has space', 'a/b', 'x'.repeat(21), null, undefined]) assert.equal(validPaypalMe(bad), null, String(bad));
+  assert.equal(paypalMeLink('SamsLine', 3750), 'https://www.paypal.me/SamsLine/37.50GBP');
+  assert.equal(paypalMeLink('SamsLine', 100), 'https://www.paypal.me/SamsLine/1.00GBP');
+  assert.equal(paypalMeLink('bad name', 3750), null);
+  assert.equal(paypalMeLink('SamsLine', 0), null);
+});
+
+test('admin payment_request validates amount and link before touching the database', async () => {
+  const headers = { cookie: cookieOf(sessionCookie()) };
+  const saved = process.env.PAYPAL_ME;
+  delete process.env.PAYPAL_ME;
+  try {
+    for (const body of [
+      { id: 1, action: 'payment_request' },                                         // no amount
+      { id: 1, action: 'payment_request', amount: '0.50', link: 'https://paypal.me/x/1' }, // under GBP 1
+      { id: 1, action: 'payment_request', amount: '12.345', link: 'https://paypal.me/x/1' },
+      { id: 1, action: 'payment_request', amount: '20000', link: 'https://paypal.me/x/1' }, // over the typo guard
+      { id: 1, action: 'payment_request', amount: '37.50' },                          // no link and no PAYPAL_ME
+      { id: 1, action: 'payment_request', amount: '37.50', link: 'https://evil.example/pay' },
+      { id: 1, action: 'payment_request', amount: '37.50', link: 'http://paypal.me/x/37.50' },
+    ]) {
+      const res = mockRes();
+      await supplyOrders({ method: 'POST', headers, body }, res);
+      assert.equal(res.statusCode, 400, JSON.stringify(body));
+    }
+    const res = mockRes();
+    await supplyOrders({ method: 'POST', headers: {}, body: { id: 1, action: 'payment_request', amount: '37.50' } }, res);
+    assert.equal(res.statusCode, 401);
+  } finally {
+    if (saved === undefined) delete process.env.PAYPAL_ME; else process.env.PAYPAL_ME = saved;
+  }
+});
+
+test('payment request email: amount, order lines, PayPal link, card warning, safe subject', async () => {
+  process.env.SITE_URL = 'https://samslinelogistics.co.uk';
+  const o = {
+    reference: 'SO-ABC234', name: 'Ama\r\nBcc: x@evil.com Mensah', email: 'ama@example.com', amountPence: 3750,
+    link: 'https://www.paypal.me/SamsLine/37.50GBP', note: 'Thank you!',
+    items: [{ name: 'Cardboard box #38', qty: 2, unitPricePence: 1700 }, { name: 'Packing tape - retail', qty: 1, unitPricePence: 330 }],
+  };
+  const m = customerMail.paymentRequestMail(o);
+  assert.equal(m.subject, 'Payment for your order SO-ABC234');
+  assert.ok(!/[\r\n]/.test(m.subject));
+  assert.match(m.text, /2 x Cardboard box #38 - £34\.00/);
+  assert.match(m.text, /Amount to pay: £37\.50/);
+  assert.match(m.text, /https:\/\/www\.paypal\.me\/SamsLine\/37\.50GBP/);
+  assert.match(m.text, /Thank you!/);
+  assert.match(m.text, /never ask for your card details/);
+  assert.ok(!customerMail.paymentRequestMail({ ...o, note: null }).text.includes('null'));
+
+  const seen = [];
+  await withCustomerFetch(async (url, init) => { seen.push(JSON.parse(init.body)); return { ok: true }; }, async () => {
+    process.env.RESEND_API_KEY = 're_test';
+    assert.equal(await customerMail.emailPaymentRequest({ ...o, email: '' }), 'skipped');
+    assert.equal(await customerMail.emailPaymentRequest(o), 'sent');
+  });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].to, ['ama@example.com']);
+});
+
+test('admin WhatsApp helper: phone numbers become wa.me digits', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../../frontend/scripts/admin.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const start = src.indexOf('function waNumber(raw) {');
+  const end = src.indexOf('\n    }\n', start);
+  assert.ok(start > 0 && end > start, 'waNumber not found in admin.js');
+  const waNumber = new Function(`${src.slice(start, end + 6)}; return waNumber;`)();
+  assert.equal(waNumber('07123 456789'), '447123456789');
+  assert.equal(waNumber('+44 7123 456789'), '447123456789');
+  assert.equal(waNumber('+44 (0)7123 456789'), '447123456789');
+  assert.equal(waNumber('0044 7123 456789'), '447123456789');
+  assert.equal(waNumber('+233 24 123 4567'), '233241234567');
+  assert.equal(waNumber('447123456789'), '447123456789'); // country code typed without the +
+  assert.equal(waNumber('(876) 555-0123'), null);      // no country code and no leading 0: not guessed
+  assert.equal(waNumber('7123456789'), null);
+  assert.equal(waNumber('12345'), null);
+  assert.equal(waNumber(''), null);
+  assert.equal(waNumber(null), null);
+  assert.equal(waNumber('abc'), null);
+});
+
 // ---- shared header/footer of the legal pages ----
 test('legal pages are in sync with the shared header and footer', async () => {
   const fs = await import('node:fs');

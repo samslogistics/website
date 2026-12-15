@@ -62,6 +62,33 @@ export function clientIp(req) {
   return first || req.headers?.['x-real-ip'] || 'unknown';
 }
 
+// ---- PayPal payment links (admin "ask for payment") ----
+// Only real PayPal addresses are accepted, so a pasted link can never send a customer somewhere else.
+const PAYPAL_HOSTS = ['paypal.com', 'www.paypal.com', 'paypal.me', 'www.paypal.me'];
+export function validPaypalLink(value) {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (raw.length < 12 || raw.length > 300) return null;
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  if (!PAYPAL_HOSTS.includes(u.hostname.toLowerCase())) return null;
+  return u.toString();
+}
+
+// PayPal.me names: letters and digits, up to 20. Returns the handle or null.
+export function validPaypalMe(value) {
+  const h = typeof value === 'string' ? value.trim().replace(/^.*paypal\.me\//i, '').replace(/\/+$/, '') : '';
+  return /^[A-Za-z0-9]{3,20}$/.test(h) ? h : null;
+}
+
+// https://www.paypal.me/<name>/<amount>GBP  (amount in pence in, pounds out)
+export function paypalMeLink(handle, pence) {
+  const h = validPaypalMe(handle);
+  if (!h || !Number.isSafeInteger(pence) || pence < 1) return null;
+  return `https://www.paypal.me/${h}/${(pence / 100).toFixed(2)}GBP`;
+}
+
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_RE = /^[0-9+()\-\s]{6,25}$/;
 

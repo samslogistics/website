@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const views = { login: $('login-view'), app: $('app-view') };
     let meta = null;
     let currentRef = null;
+    let currentShipment = null; // { s, latest } for the WhatsApp button
 
     // ---- helpers ----
     async function api(path, options = {}) {
@@ -17,6 +18,32 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!res.ok) throw new Error(data.error || 'Request failed');
         return data;
     }
+
+    // ---- WhatsApp: opens WhatsApp with a ready-written message, Sam only presses Send ----
+    const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || 'there';
+    const trackLink = (ref) => `${meta.siteUrl || location.origin}/?track=${encodeURIComponent(ref)}#tracking`;
+
+    // Phone as typed -> digits with country code for wa.me, or null.
+    // A number starting with one 0 is taken as UK; + or 00 numbers keep their own country code.
+    function waNumber(raw) {
+        let s = String(raw || '').trim().replace(/[\s().\-]/g, '');
+        if (!/^(\+|00)?\d{7,15}$/.test(s)) return null;
+        if (s.startsWith('+')) s = s.slice(1);
+        else if (s.startsWith('00')) s = s.slice(2);
+        else if (s.startsWith('0')) s = '44' + s.slice(1);
+        else if (s.length < 11) return null; // no +, no 0 and too short to hold a country code: not guessed
+        if (s.startsWith('440')) s = '44' + s.slice(3); // +44 (0)7... typed with the trunk zero
+        return s.length >= 8 && s.length <= 15 ? s : null;
+    }
+
+    function openWhatsApp(phone, text) {
+        const n = waNumber(phone);
+        if (!n) return false;
+        window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        return true;
+    }
+
+    const NO_NUMBER = 'No usable phone number saved for this customer.';
 
     const fmt = (iso) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -211,6 +238,12 @@ document.addEventListener('DOMContentLoaded', () => {
         $('e-notify').disabled = !canEmail;
         $('e-notify').checked = canEmail;
         $('e-notify-hint').textContent = canEmail ? 'Sent to ' + s.customer_email : 'No email address saved for this customer';
+        currentShipment = { s, latest: events[0] || null };
+        const waOk = Boolean(waNumber(s.customer_phone));
+        $('wa-btn').disabled = !waOk;
+        $('wa-hint').textContent = waOk
+            ? 'Opens WhatsApp with the tracking number and current status ready to send.'
+            : NO_NUMBER;
 
         $('d-events').replaceChildren(...events.map((ev) => {
             const li = el('li', 'border-l-2 border-sams-gold pl-3');
@@ -223,6 +256,15 @@ document.addEventListener('DOMContentLoaded', () => {
         showPanel('detail');
         loadList().catch(() => {});
     }
+
+    $('wa-btn').addEventListener('click', () => {
+        if (!currentShipment) return;
+        const { s, latest } = currentShipment;
+        const where = latest?.location ? ` (${latest.location})` : '';
+        const note = latest?.note ? ` ${/[.!?]$/.test(latest.note) ? latest.note : latest.note + '.'}` : '';
+        openWhatsApp(s.customer_phone,
+            `Hello ${firstName(s.customer_name)}, this is Sam's Line Logistics. Update on your shipment ${s.tracking_ref}: ${s.status}${where}.${note} Track it any time: ${trackLink(s.tracking_ref)}`);
+    });
 
     $('event-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -351,6 +393,12 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `Accepted${r.shipment_ref ? ' - tracking number ' + r.shipment_ref : ''}.`
             : 'Declined.');
         $('r-location').value = '';
+        const canWa = r.status === 'accepted' && Boolean(r.shipment_ref);
+        $('r-wa-box').classList.toggle('hidden', !canWa);
+        $('r-wa').disabled = !waNumber(r.customer_phone);
+        $('r-wa-hint').textContent = waNumber(r.customer_phone)
+            ? 'Opens WhatsApp with the tracking number and link ready to send.'
+            : NO_NUMBER;
         showRequestPanel('detail');
     }
 
@@ -358,6 +406,13 @@ document.addEventListener('DOMContentLoaded', () => {
         currentRequest = null;
         showRequestPanel('empty');
         loadRequests().catch(() => {});
+    });
+
+    $('r-wa').addEventListener('click', () => {
+        const r = currentRequest;
+        if (!r || !r.shipment_ref) return;
+        openWhatsApp(r.customer_phone,
+            `Hello ${firstName(r.customer_name)}, this is Sam's Line Logistics. Your booking ${r.reference} is accepted. Your tracking number is ${r.shipment_ref}. Track it any time: ${trackLink(r.shipment_ref)}`);
     });
 
     $('r-accept').addEventListener('click', async () => {
@@ -494,6 +549,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const done = $('o-done');
         done.classList.toggle('hidden', open);
         done.textContent = open ? '' : (o.status === 'completed' ? 'Completed.' : 'Cancelled.');
+
+        $('o-pay').classList.toggle('hidden', !open);
+        $('o-amount').value = total === null ? '' : (total / 100).toFixed(2);
+        $('o-paylink').value = '';
+        $('o-paynote').value = '';
+        $('o-link-row').classList.toggle('hidden', Boolean(meta.paypalMe));
+        showError($('o-pay-error'), '');
+        $('o-pay-ok').classList.add('hidden');
+        $('o-pay-email').disabled = !o.customer_email;
+        $('o-pay-wa').disabled = !waNumber(o.customer_phone);
+        $('o-pay-hint').textContent = [
+            meta.paypalMe ? 'The customer gets a PayPal.me link for exactly this amount.' : 'Paste a PayPal payment link for this amount.',
+            o.customer_email ? 'Email goes to ' + o.customer_email + '.' : 'No email address saved, so only WhatsApp is possible.',
+            waNumber(o.customer_phone) ? '' : NO_NUMBER,
+        ].filter(Boolean).join(' ');
         showOrderPanel('detail');
     }
 
@@ -518,6 +588,67 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     $('o-confirm').addEventListener('click', () => orderAction('confirm'));
     $('o-complete').addEventListener('click', () => orderAction('complete'));
+    // ---- ask for payment (email or WhatsApp) ----
+    const amountPence = (text) => {
+        const s = String(text).trim().replace(/^\u00A3\s*/, '');
+        if (!/^\d{1,6}(\.\d{1,2})?$/.test(s)) return null;
+        const p = Math.round(parseFloat(s) * 100);
+        return p >= 100 ? p : null;
+    };
+    const PAYPAL_HOSTS = ['paypal.com', 'www.paypal.com', 'paypal.me', 'www.paypal.me'];
+
+    // The link the customer will get, or null: a pasted PayPal link, else PayPal.me + amount (same rules as the server).
+    function payLink(pence) {
+        const pasted = $('o-paylink').value.trim();
+        if (pasted) {
+            try {
+                const u = new URL(pasted);
+                const ok = u.protocol === 'https:' && !u.username && !u.password && PAYPAL_HOSTS.includes(u.hostname.toLowerCase());
+                return ok ? u.toString() : null;
+            } catch { return null; }
+        }
+        return meta.paypalMe ? `https://www.paypal.me/${meta.paypalMe}/${(pence / 100).toFixed(2)}GBP` : null;
+    }
+
+    $('o-pay-email').addEventListener('click', async () => {
+        if (!currentOrder) return;
+        showError($('o-pay-error'), '');
+        $('o-pay-ok').classList.add('hidden');
+        $('o-pay-email').disabled = true;
+        try {
+            const r = await api('/api/admin/supply-orders', {
+                method: 'POST',
+                body: {
+                    id: currentOrder.id, action: 'payment_request', amount: $('o-amount').value,
+                    link: $('o-paylink').value, note: $('o-paynote').value,
+                },
+            });
+            const ok = $('o-pay-ok');
+            if (r.emailed === 'sent') ok.textContent = 'Payment request emailed to ' + currentOrder.customer_email + '.';
+            else if (r.emailed === 'failed') ok.textContent = 'The email could not be sent. Try again, or use WhatsApp.';
+            else ok.textContent = 'No email address saved, nothing was sent.';
+            ok.classList.remove('hidden');
+        } catch (err) {
+            showError($('o-pay-error'), err.message);
+        } finally {
+            $('o-pay-email').disabled = !(currentOrder && currentOrder.customer_email);
+        }
+    });
+
+    $('o-pay-wa').addEventListener('click', () => {
+        if (!currentOrder) return;
+        showError($('o-pay-error'), '');
+        const pence = amountPence($('o-amount').value);
+        if (pence === null) return showError($('o-pay-error'), 'Enter the amount to pay in pounds, e.g. 37.50.');
+        const link = payLink(pence);
+        if (!link) return showError($('o-pay-error'), $('o-paylink').value.trim()
+            ? 'The payment link must be a PayPal link (https://www.paypal.com/... or https://paypal.me/...).'
+            : 'Paste a PayPal payment link first.');
+        const note = $('o-paynote').value.trim();
+        openWhatsApp(currentOrder.customer_phone,
+            `Hello ${firstName(currentOrder.customer_name)}, this is Sam's Line Logistics. Your order ${currentOrder.reference} is confirmed. Amount to pay: \u00A3${(pence / 100).toFixed(2)}. Pay securely with PayPal: ${link}${note ? ' ' + note : ''}`);
+    });
+
     $('o-cancel').addEventListener('click', () => orderAction('cancel', currentOrder ? `Cancel order ${currentOrder.reference}?` : ''));
 
     $('o-delete').addEventListener('click', async () => {
