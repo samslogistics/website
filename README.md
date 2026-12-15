@@ -69,6 +69,8 @@ When a booking request or supply order arrives, you get a short alert telling yo
 | Link in alerts | `SITE_URL` (optional, defaults to `https://samslinelogistics.co.uk`) |
 
 - The email has the full details (customer, items, addresses). The WhatsApp message only has the reference and a link, never phone numbers or addresses.
+- **Payment requests (Admin -> Supply orders):** for a new or confirmed order, Sam enters the amount and the customer gets an email with a PayPal link, or Sam sends the same text by WhatsApp. Set `PAYPAL_ME` (the name after `paypal.me/`) to build the link automatically; without it Sam pastes a PayPal link per order. Only `paypal.com` / `paypal.me` links are accepted.
+- **"Message on WhatsApp" buttons (Admin -> shipments, accepted requests):** open WhatsApp with the tracking number and link ready to send from Sam's own phone. Numbers starting with `0` are treated as UK; `+` / `00` numbers keep their country code.
 - An alert can never block or fail a customer's request: each call times out after 3 seconds and failures are only logged in Vercel -> Logs.
 - Redeploy after adding or changing a variable; variables only apply to new deployments.
 - CallMeBot is a free service for personal use. If it ever stops working, only `sendWhatsApp()` in `backend/lib/notify.js` needs replacing.

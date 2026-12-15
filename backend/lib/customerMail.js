@@ -138,9 +138,35 @@ export function statusUpdateMail(s) {
   };
 }
 
+// Asks the customer to pay for a confirmed supplies order. The PayPal link is checked by the API before it
+// gets here; the note is Sam's own text and only ever appears in the body.
+export function paymentRequestMail(o) {
+  const { lines } = describeItems(o.items);
+  return {
+    subject: `Payment for your order ${o.reference}`,
+    text: [
+      `Hello ${firstName(o.name)},`,
+      '',
+      `Thank you for your supplies order ${o.reference} with ${brand}. It is confirmed and ready for payment.`,
+      '',
+      ...lines,
+      '',
+      `Amount to pay: £${(o.amountPence / 100).toFixed(2)}`,
+      '',
+      'Pay securely with PayPal:',
+      o.link,
+      ...(o.note ? ['', o.note] : []),
+      '',
+      'Please only pay through the link above. We will never ask for your card details by email.',
+      signOff(),
+    ].join('\n'),
+  };
+}
+
 // ---- helpers used by the API handlers ----
 export const emailBookingReceived = (r) => r.email ? sendCustomerEmail({ to: r.email, ...bookingReceivedMail(r) }) : 'skipped';
 export const emailSupplyReceived = (o) => o.email ? sendCustomerEmail({ to: o.email, ...supplyReceivedMail(o) }) : 'skipped';
 export const emailBookingAccepted = (r) => r.email ? sendCustomerEmail({ to: r.email, ...bookingAcceptedMail(r) }) : 'skipped';
 export const emailBookingDeclined = (r) => r.email ? sendCustomerEmail({ to: r.email, ...bookingDeclinedMail(r) }) : 'skipped';
+export const emailPaymentRequest = (o) => o.email ? sendCustomerEmail({ to: o.email, ...paymentRequestMail(o) }) : 'skipped';
 export const emailStatusUpdate = (s) => s.email ? sendCustomerEmail({ to: s.email, ...statusUpdateMail(s) }) : 'skipped';

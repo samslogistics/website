@@ -5,7 +5,8 @@ import { checkPassword, sessionCookie, clearCookie, isAdmin } from '../../backen
 import { SERVICES, DESTINATIONS, STATUSES, SUPPLY_CATEGORIES } from '../../backend/lib/constants.js';
 import crypto from 'node:crypto';
 import { db } from '../../backend/lib/db.js';
-import { json, methodGuard, bodyOf, clientIp } from '../../backend/lib/http.js';
+import { json, methodGuard, bodyOf, clientIp, validPaypalMe } from '../../backend/lib/http.js';
+import { siteUrl } from '../../backend/lib/notify.js';
 
 const MAX_FAILURES = 8;      // wrong passwords allowed per visitor...
 const WINDOW_MINUTES = 15;   // ...within this many minutes
@@ -41,6 +42,8 @@ const meta = () => ({
   destinations: Object.keys(DESTINATIONS),
   statuses: STATUSES,
   supplyCategories: SUPPLY_CATEGORIES,
+  siteUrl: siteUrl(),                           // for links inside WhatsApp messages
+  paypalMe: validPaypalMe(process.env.PAYPAL_ME), // null until set: then Sam pastes a PayPal link instead
 });
 
 export default async function handler(req, res) {
