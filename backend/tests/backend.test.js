@@ -648,6 +648,41 @@ test('admin WhatsApp helper: phone numbers become wa.me digits', async () => {
   assert.equal(waNumber('abc'), null);
 });
 
+test('site forms: country code + typed number become one international number', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../../frontend/scripts/global_script.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const start = src.indexOf('function phoneFrom(cc, raw) {');
+  const end = src.indexOf('\n    }\n', start);
+  assert.ok(start > 0 && end > start, 'phoneFrom not found in global_script.js');
+  const phoneFrom = new Function(`${src.slice(start, end + 6)}; return phoneFrom;`)();
+  const cases = [
+    ['+44', '07903018691', '+447903018691'],
+    ['+44', '07903 018691', '+447903018691'],
+    ['+44', '7903018691', '+447903018691'],
+    ['+44', '447903018691', '+447903018691'],      // country code typed as well
+    ['+44', '+44 (0)7903 018691', '+447903018691'],
+    ['+44', '0044 7903 018691', '+447903018691'],
+    ['+44', '+233 24 123 4567', '+233241234567'],   // typed + overrides the dropdown
+    ['+233', '024 123 4567', '+233241234567'],
+    ['+233', '233241234567', '+233241234567'],
+    ['+1876', '876 555 0123', '+18765550123'],
+    ['+1876', '555-0123', '+18765550123'],
+    ['+1876', '1 876 555 0123', '+18765550123'],
+    ['+1', '(212) 555-0123', '+12125550123'],
+    ['', '+49 151 2345678', '+491512345678'],
+    ['+44', '', ''],
+    ['+44', '   ', ''],
+    ['', '0151 2345678', null],                    // "Other" without + and country code
+    ['+44', '123', null],
+    ['+44', 'abc', null],
+    ['+44', '0790301869a', null],
+    ['+44', '+44 7903 0186 9111 1111', null],      // too long
+  ];
+  for (const [cc, raw, want] of cases) assert.equal(phoneFrom(cc, raw), want, `${cc} | ${raw}`);
+  // the server accepts every result
+  for (const [, , want] of cases.filter((c) => c[2])) assert.ok(PHONE_RE.test(want), want);
+});
+
 // ---- shared header/footer of the legal pages ----
 test('legal pages are in sync with the shared header and footer', async () => {
   const fs = await import('node:fs');
