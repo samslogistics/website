@@ -102,7 +102,7 @@ export default async function handler(req, res) {
                      'From: ' || pickup_address,
                      'To: ' || delivery_address,
                      CASE WHEN preferred_date IS NOT NULL THEN 'Preferred date: ' || preferred_date::text END,
-                     description), 900)
+                     description), 2000)
             FROM b
             RETURNING id
           )
