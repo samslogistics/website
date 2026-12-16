@@ -245,6 +245,25 @@
                             <button id="r-wa" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-green-600 text-green-700 font-semibold py-2 px-3 text-sm hover:bg-green-50 transition disabled:opacity-50 disabled:cursor-not-allowed"><i class="fa-brands fa-whatsapp"></i> Send tracking number on WhatsApp</button>
                             <p id="r-wa-hint" class="text-xs text-gray-500"></p>
                         </div>
+                        <div id="r-pay" class="hidden border-t pt-4 space-y-3">
+                            <h4 class="font-semibold text-sm">Ask for payment</h4>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1" for="r-amount">Amount to pay (&pound;)</label>
+                                <input id="r-amount" inputmode="decimal" maxlength="9" placeholder="e.g. 167.00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                            </div>
+                            <div id="r-link-row">
+                                <label class="block text-xs font-semibold mb-1" for="r-paylink">PayPal payment link</label>
+                                <input id="r-paylink" type="url" maxlength="300" placeholder="https://www.paypal.com/..." class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                            </div>
+                            <input id="r-paynote" aria-label="Message to the customer" placeholder="Message to the customer (optional)" maxlength="500" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                            <p id="r-pay-error" class="hidden text-sm text-red-600"></p>
+                            <p id="r-pay-ok" class="hidden text-sm text-green-700"></p>
+                            <div class="flex flex-wrap gap-2">
+                                <button id="r-pay-email" type="button" class="flex-1 bg-sams-blue text-white font-semibold rounded-lg py-2 px-3 hover:bg-sams-light-blue transition disabled:opacity-50">Email payment request</button>
+                                <button id="r-pay-wa" type="button" class="flex-1 inline-flex items-center justify-center gap-2 rounded-lg border border-green-600 text-green-700 font-semibold py-2 px-3 text-sm hover:bg-green-50 transition disabled:opacity-50 disabled:cursor-not-allowed"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>
+                            </div>
+                            <p id="r-pay-hint" class="text-xs text-gray-500"></p>
+                        </div>
                         <div class="border-t pt-4 space-y-2">
                             <p id="r-delete-error" class="hidden text-sm text-red-600"></p>
                             <button id="r-delete" type="button" class="px-4 py-2 rounded-lg border border-red-300 text-red-700 text-sm hover:bg-red-50">Delete this request</button>
