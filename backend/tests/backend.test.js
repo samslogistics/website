@@ -773,3 +773,59 @@ test('the price list on the page matches pricing.js, and the form has the box pi
     assert.ok(html.includes(`id="${id}"`), id);
   }
 });
+
+// ---- payment requests for shipping bookings + the "Pay with PayPal" button email ----
+test('payment email has a Pay with PayPal button, escapes everything, and also works for a booking', () => {
+  const evil = {
+    reference: 'BR-ABC234', booking: true, name: '<b>Ama</b>', amountPence: 16700,
+    link: 'https://www.paypal.me/SamsLine/167.00GBP', note: '<script>alert(1)</script> "hi"',
+  };
+  const m = customerMail.paymentRequestMail(evil);
+  assert.equal(m.subject, 'Payment for your booking BR-ABC234');
+  assert.match(m.text, /Amount to pay: £167\.00/);
+  assert.match(m.html, /<a href="https:\/\/www\.paypal\.me\/SamsLine\/167\.00GBP"[^>]*>Pay with PayPal<\/a>/);
+  assert.ok(!m.html.includes('<script>') && !m.html.includes('<b>Ama'));
+  assert.match(m.html, /&lt;script&gt;/);
+  assert.match(m.html, /£167\.00/);
+  // a supplies order still lists its items and keeps its old subject
+  const s = customerMail.paymentRequestMail({
+    reference: 'SO-ABC234', name: 'Ama', amountPence: 3400, link: 'https://www.paypal.me/SamsLine/34.00GBP',
+    items: [{ name: 'Box', qty: 2, unitPricePence: 1700 }],
+  });
+  assert.equal(s.subject, 'Payment for your order SO-ABC234');
+  assert.match(s.html, /2 x Box - £34\.00/);
+});
+
+test('admin bookings payment_request validates amount and link before touching the database', async () => {
+  const headers = { cookie: cookieOf(sessionCookie()) };
+  const saved = process.env.PAYPAL_ME;
+  delete process.env.PAYPAL_ME;
+  try {
+    for (const body of [
+      { id: 1, action: 'payment_request' },
+      { id: 1, action: 'payment_request', amount: '0.50', link: 'https://paypal.me/x/1' },
+      { id: 1, action: 'payment_request', amount: '20000', link: 'https://paypal.me/x/1' },
+      { id: 1, action: 'payment_request', amount: '167' },
+      { id: 1, action: 'payment_request', amount: '167', link: 'https://evil.example/pay' },
+    ]) {
+      const res = mockRes();
+      await bookings({ method: 'POST', headers, body }, res);
+      assert.equal(res.statusCode, 400, JSON.stringify(body));
+    }
+    const anon = mockRes();
+    await bookings({ method: 'POST', headers: {}, body: { id: 1, action: 'payment_request', amount: '167' } }, anon);
+    assert.equal(anon.statusCode, 401);
+  } finally {
+    if (saved === undefined) delete process.env.PAYPAL_ME; else process.env.PAYPAL_ME = saved;
+  }
+});
+
+test('admin page has the booking payment box, wired to ids that exist', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
+  const js = fs.readFileSync(new URL('../../frontend/scripts/admin.js', import.meta.url), 'utf8');
+  for (const id of ['r-pay', 'r-amount', 'r-paylink', 'r-paynote', 'r-pay-email', 'r-pay-wa', 'r-pay-error', 'r-pay-ok', 'r-pay-hint', 'r-link-row']) {
+    assert.ok(html.includes(`id="${id}"`), `admin.html is missing #${id}`);
+    assert.ok(js.includes(`$('${id}')`), `admin.js never uses #${id}`);
+  }
+});

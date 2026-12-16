@@ -399,6 +399,26 @@ document.addEventListener('DOMContentLoaded', () => {
         $('r-wa-hint').textContent = waNumber(r.customer_phone)
             ? 'Opens WhatsApp with the tracking number and link ready to send.'
             : NO_NUMBER;
+        // Ask for payment (not for declined requests). The amount is pre-filled from the website's price estimate.
+        const payable = r.status !== 'declined';
+        $('r-pay').classList.toggle('hidden', !payable);
+        if (payable) {
+            const est = /= \u00A3(\d+(?:\.\d+)?) in total/.exec(r.description || '');
+            $('r-amount').value = est ? Number(est[1]).toFixed(2) : '';
+            $('r-paylink').value = '';
+            $('r-paynote').value = '';
+            $('r-link-row').classList.toggle('hidden', Boolean(meta.paypalMe));
+            showError($('r-pay-error'), '');
+            $('r-pay-ok').classList.add('hidden');
+            $('r-pay-email').disabled = !r.customer_email;
+            $('r-pay-wa').disabled = !waNumber(r.customer_phone);
+            $('r-pay-hint').textContent = [
+                meta.paypalMe ? 'The customer gets a PayPal.me link for exactly this amount.' : 'Paste a PayPal payment link for this amount.',
+                est ? 'Amount filled in from the price estimate; change it if needed.' : '',
+                r.customer_email ? 'Email goes to ' + r.customer_email + '.' : 'No email address saved, so only WhatsApp is possible.',
+                waNumber(r.customer_phone) ? '' : NO_NUMBER,
+            ].filter(Boolean).join(' ');
+        }
         showRequestPanel('detail');
     }
 
@@ -413,6 +433,55 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!r || !r.shipment_ref) return;
         openWhatsApp(r.customer_phone,
             `Hello ${firstName(r.customer_name)}, this is Sam's Line Logistics. Your booking ${r.reference} is accepted. Your tracking number is ${r.shipment_ref}. Track it any time: ${trackLink(r.shipment_ref)}`);
+    });
+
+    // ---- ask for payment on a booking request (amountPence / PAYPAL_HOSTS are defined further down; only used on click) ----
+    $('r-pay-email').addEventListener('click', async () => {
+        if (!currentRequest) return;
+        showError($('r-pay-error'), '');
+        $('r-pay-ok').classList.add('hidden');
+        $('r-pay-email').disabled = true;
+        try {
+            const r = await api('/api/admin/bookings', {
+                method: 'POST',
+                body: {
+                    id: currentRequest.id, action: 'payment_request', amount: $('r-amount').value,
+                    link: $('r-paylink').value, note: $('r-paynote').value,
+                },
+            });
+            const ok = $('r-pay-ok');
+            if (r.emailed === 'sent') ok.textContent = 'Payment request emailed to ' + currentRequest.customer_email + '.';
+            else if (r.emailed === 'failed') ok.textContent = 'The email could not be sent. Try again, or use WhatsApp.';
+            else ok.textContent = 'No email address saved, nothing was sent.';
+            ok.classList.remove('hidden');
+        } catch (err) {
+            showError($('r-pay-error'), err.message);
+        } finally {
+            $('r-pay-email').disabled = !(currentRequest && currentRequest.customer_email);
+        }
+    });
+
+    $('r-pay-wa').addEventListener('click', () => {
+        if (!currentRequest) return;
+        showError($('r-pay-error'), '');
+        const pence = amountPence($('r-amount').value);
+        if (pence === null) return showError($('r-pay-error'), 'Enter the amount to pay in pounds, e.g. 37.50.');
+        const pasted = $('r-paylink').value.trim();
+        let link = null;
+        if (pasted) {
+            try {
+                const u = new URL(pasted);
+                if (u.protocol === 'https:' && !u.username && !u.password && PAYPAL_HOSTS.includes(u.hostname.toLowerCase())) link = u.toString();
+            } catch { /* not a link */ }
+        } else if (meta.paypalMe) {
+            link = `https://www.paypal.me/${meta.paypalMe}/${(pence / 100).toFixed(2)}GBP`;
+        }
+        if (!link) return showError($('r-pay-error'), pasted
+            ? 'The payment link must be a PayPal link (https://www.paypal.com/... or https://paypal.me/...).'
+            : 'Paste a PayPal payment link first.');
+        const note = $('r-paynote').value.trim();
+        openWhatsApp(currentRequest.customer_phone,
+            `Hello ${firstName(currentRequest.customer_name)}, this is Sam's Line Logistics. Your booking ${currentRequest.reference} is ready for payment. Amount to pay: \u00A3${(pence / 100).toFixed(2)}. Pay securely with PayPal: ${link}${note ? ' ' + note : ''}`);
     });
 
     $('r-accept').addEventListener('click', async () => {

@@ -2,12 +2,16 @@
 // POST /api/admin/bookings  { id, action: 'accept' | 'decline', location? }
 //   accept  -> creates a shipment (tracking number) from the request, atomically
 //   decline -> marks the request declined
+//   payment_request { amount: '167.00', link?, note? } -> emails the customer a PayPal payment link (new or accepted
+//     requests). The link is the pasted PayPal link, or built from PAYPAL_ME + amount. Changes no status.
 // DELETE /api/admin/bookings?id=123 -> remove a request (an accepted request's shipment is kept)
 import { db } from '../../backend/lib/db.js';
 import { requireAdmin } from '../../backend/lib/auth.js';
 import { DESTINATIONS } from '../../backend/lib/constants.js';
-import { json, methodGuard, bodyOf, clean, generateRef, listParams } from '../../backend/lib/http.js';
-import { emailBookingAccepted, emailBookingDeclined } from '../../backend/lib/customerMail.js';
+import {
+  json, methodGuard, bodyOf, clean, generateRef, listParams, parsePricePence, validPaypalLink, paypalMeLink,
+} from '../../backend/lib/http.js';
+import { emailBookingAccepted, emailBookingDeclined, emailPaymentRequest } from '../../backend/lib/customerMail.js';
 
 // Customer email after the owner's decision. Never throws; reports 'sent' | 'skipped' | 'failed'.
 async function tellCustomer(sql, id, send, extra = {}) {
@@ -67,7 +71,32 @@ export default async function handler(req, res) {
     const b = bodyOf(req);
     const id = Number(b.id);
     if (!Number.isSafeInteger(id) || id < 1) return json(res, 400, { error: 'Invalid request id.' });
-    if (b.action !== 'accept' && b.action !== 'decline') return json(res, 400, { error: 'Invalid action.' });
+    if (!['accept', 'decline', 'payment_request'].includes(b.action)) return json(res, 400, { error: 'Invalid action.' });
+
+    if (b.action === 'payment_request') {
+      const amount = parsePricePence(b.amount);
+      if (!amount.ok || amount.pence === null || amount.pence < 100 || amount.pence > 1000000) {
+        return json(res, 400, { error: 'Enter the amount to pay in pounds, e.g. 37.50.' });
+      }
+      const pasted = clean(b.link, 300);
+      const link = pasted ? validPaypalLink(pasted) : paypalMeLink(process.env.PAYPAL_ME, amount.pence);
+      if (!link) {
+        return json(res, 400, { error: pasted
+          ? 'The payment link must be a PayPal link (https://www.paypal.com/... or https://paypal.me/...).'
+          : 'Paste a PayPal payment link first.' });
+      }
+      const note = clean(b.note, 500);
+      const found = await db()`
+        SELECT reference, customer_name, customer_email, status FROM booking_requests WHERE id = ${id}`;
+      if (!found.length) return json(res, 404, { error: 'Request not found.' });
+      const r = found[0];
+      if (r.status === 'declined') return json(res, 409, { error: 'This request was declined, so payment cannot be requested.' });
+      const emailed = await emailPaymentRequest({
+        booking: true, reference: r.reference, name: r.customer_name, email: r.customer_email,
+        amountPence: amount.pence, link, note,
+      });
+      return json(res, 200, { ok: true, emailed, link });
+    }
 
     const sql = db();
 
