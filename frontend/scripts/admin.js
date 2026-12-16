@@ -228,7 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ['Customer', s.customer_name], ['Email', s.customer_email], ['Phone', s.customer_phone],
             ['Receiver', s.receiver_name], ['Notes', s.description], ['Created', fmt(s.created_at)],
         ].filter(([, v]) => v);
-        $('d-info').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', 'text-gray-500', k), el('dd', 'col-span-2 break-words', v)]));
+        $('d-info').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', 'text-gray-500', k), el('dd', 'col-span-2 break-words whitespace-pre-line', v)]));
 
         $('e-status').value = s.status;
         $('e-location').value = '';
